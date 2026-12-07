@@ -17,6 +17,8 @@ function App() {
   const [notice, setNotice] = useState('')
   const [draftPreview, setDraftPreview] = useState('')
   const [prompt, setPrompt] = useState('')
+  const [figmaUrl, setFigmaUrl] = useState('')
+  const [figmaOpen, setFigmaOpen] = useState(false)
   const section = draft?.sections.find(item => item.id === selected)
   const dirty = JSON.stringify(project?.spec) !== JSON.stringify(draft ?? undefined)
 
@@ -52,6 +54,7 @@ function App() {
     try {
       apply(await api<Project>(path, options))
       setPrompt('')
+      if (path === '/import/figma') { setFigmaOpen(false); setFigmaUrl('') }
       setNotice(path.endsWith('/undo') ? 'Edit undone' : 'Project saved')
     } catch (failure) {
       setError((failure as Error).message)
@@ -116,9 +119,21 @@ function App() {
             event.target.value = ''
           }} />
         </label>
+        <button aria-expanded={figmaOpen} aria-controls="figma-import" disabled={busy}
+          onClick={() => setFigmaOpen(value => !value)}>Import Figma</button>
         {project && (dirty ? <button className="export" disabled title="Save edits before exporting">Export ZIP</button> : <a className="export" href={'/api' + projectPath + '/export'} download>Export ZIP <span aria-hidden="true">↗</span></a>)}
       </div>
     </header>
+    {figmaOpen && <form className="figma-import" id="figma-import" onSubmit={event => {
+      event.preventDefault()
+      switchProject('/import/figma', json('POST', { url: figmaUrl }))
+    }}>
+      <Field label="Figma Design frame URL">
+        <input type="url" value={figmaUrl} onChange={event => setFigmaUrl(event.target.value)} required
+          maxLength={2048} placeholder="https://www.figma.com/design/…?node-id=1-2" disabled={busy} />
+      </Field>
+      <button className="primary" disabled={busy || !figmaUrl.trim()}>Import frame</button>
+    </form>}
     <div className="feedback" aria-live="polite">
       {busy && <p>Working…</p>}{!busy && error && <p role="alert" className="error">{error}</p>}{!busy && !error && notice && <p>{notice}</p>}
     </div>

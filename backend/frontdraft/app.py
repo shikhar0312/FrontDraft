@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 
 from . import ai
 from .db import STORAGE, Asset, Project, Revision, session_factory
+from .figma import get_frame
+from .figma_mapping import map_frame
 from .images import CheckedImage, check_image, read_upload
 from .projects import (
     PREVIEW_POLICY, SAMPLE, SAMPLE_IMAGE, active_revision, check_revision, create_project,
@@ -192,3 +194,15 @@ def replace_image(
         for path in created_files:
             path.unlink(missing_ok=True)
         raise
+
+
+class FigmaImport(StrictModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+@app.post("/api/import/figma", status_code=201)
+def import_figma(change: FigmaImport, db: Session = Depends(database)):
+    frame = get_frame(change.url)
+    spec = map_frame(frame)
+    reference = uuid4().hex
+    return create_project(db, spec, "figma", [(reference, frame.image)], reference)

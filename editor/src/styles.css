@@ -63,3 +63,5 @@ legend { font-weight: 650; padding: 0 5px; }
 .upload-control:has(input:disabled) { opacity: .5; }
 .prompt-editor { margin: 14px 0; padding: 0 10px 10px; background: #f5f7f1; border: 1px solid var(--line); border-radius: 6px; }
 .prompt-editor small { display: block; margin-top: 7px; color: var(--muted); }
+.figma-import { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 14px 22px; background: #f0f3ec; border-bottom: 1px solid var(--line); }
+.figma-import .field { flex: 1 1 250px; max-width: 630px; margin: 0; }

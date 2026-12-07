@@ -63,6 +63,8 @@ def test_screenshot_route_uses_structured_vision_and_local_reference(monkeypatch
     assert requests[0]["input"][0]["content"][1]["image_url"].startswith("data:image/png;base64,")
     format = requests[0]["text"]["format"]
     assert format["strict"]
+    assert '"default"' not in json.dumps(format["schema"])
+    assert '"const"' not in json.dumps(format["schema"])
     assert "anyOf" in format["schema"]["$defs"]["WirePage"]["properties"]["sections"]["items"]
 
 

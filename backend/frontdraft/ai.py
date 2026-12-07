@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import HTTPException
 from openai import APIConnectionError, APIStatusError, OpenAI, OpenAIError, RateLimitError
 from pydantic import Field, ValidationError, create_model
+from pydantic.json_schema import GenerateJsonSchema
 
 from .images import CheckedImage
 from .spec import CTA, Footer, FeatureGrid, Hero, Navbar, PageSpec, Section, Short, StrictModel
@@ -26,7 +27,25 @@ class WirePage(PageSpec):
     sections: list[Navbar | Hero | FeatureGrid | CTA | Footer] = Field(min_length=1, max_length=20)
 
 
-class ImportResult(StrictModel):
+class StructuredSchema(GenerateJsonSchema):
+    def default_schema(self, schema):
+        return self.generate_inner(schema["schema"])
+
+    def literal_schema(self, schema):
+        result = super().literal_schema(schema)
+        if "const" in result:
+            result["enum"] = [result.pop("const")]
+        return result
+
+
+class WireResponse(StrictModel):
+    @classmethod
+    def model_json_schema(cls, *args, **kwargs):
+        kwargs["schema_generator"] = StructuredSchema
+        return super().model_json_schema(*args, **kwargs)
+
+
+class ImportResult(WireResponse):
     status: Literal["mapped", "unsupported"]
     page: WirePage | None
     message: Short
@@ -86,7 +105,7 @@ For unsupported designs return a null page and a short explanation.
 
 def edit_section(section: Section, prompt: str) -> Section:
     response_type = create_model(
-        "SectionEditResult", __base__=StrictModel,
+        "SectionEditResult", __base__=WireResponse,
         status=(Literal["updated", "unsupported"], ...),
         section=(type(section) | None, ...), message=(Short, ...),
     )

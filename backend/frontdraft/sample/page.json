@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "Fern & Field",
+  "description": "Slow stays in the wild.",
+  "theme": {"background": "#f4f3e9", "foreground": "#213c30", "accent": "#244d38", "accent_text": "#ffffff", "surface": "#e8ebdd"},
+  "sections": [
+    {"id": "top", "type": "navbar", "brand": "Fern & Field", "links": [{"label": "The stay", "href": "#stay"}, {"label": "Amenities", "href": "#amenities"}], "action": {"label": "Book a stay", "href": "#book"}},
+    {"id": "stay", "type": "hero", "eyebrow": "A QUIET ESCAPE · PACIFIC NORTHWEST", "heading": "A little closer to the wild.", "body": "Unplug in a tucked-away cabin surrounded by old-growth forest. Slow mornings, fresh air, and space to just be.", "action": {"label": "Explore the cabin", "href": "#amenities"}, "image": "00000000000000000000000000000001", "image_alt": "A cabin in a layered forest landscape"},
+    {"id": "amenities", "type": "features", "heading": "The good kind of getting away.", "items": [{"title": "Room to slow down", "body": "Start with coffee on the deck and see where the day takes you."}, {"title": "Trails at your door", "body": "Follow forest paths from the cabin to the river."}, {"title": "A warm welcome", "body": "Settle in with a wood stove, good books, and a deep bath."}]},
+    {"id": "book", "type": "cta", "heading": "Make time for the woods.", "body": "Pick a weekend and make yourself at home.", "action": {"label": "Ask about dates", "href": "mailto:stay@example.com"}},
+    {"id": "footer", "type": "footer", "brand": "Fern & Field", "note": "A small cabin in the Pacific Northwest.", "links": [{"label": "Back to top", "href": "#top"}]}
+  ]
+}

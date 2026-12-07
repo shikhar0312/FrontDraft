@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ spec.description }}">
+  <title>{{ spec.title }}</title>
+  {% if inline_styles %}
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <style>{{ inline_styles | safe }}</style>
+  {% else %}<link rel="stylesheet" href="{{ stylesheet }}">{% endif %}
+</head>
+<body class="spacing-{{ spec.theme.spacing }}">
+{% macro links(items) -%}
+  {% for item in items %}<a href="{{ item.href }}">{{ item.label }}</a>{% endfor %}
+{%- endmacro %}
+{% macro button(action) -%}
+  {% if action %}<a class="button" href="{{ action.href }}">{{ action.label }} <span aria-hidden="true">↗</span></a>{% endif %}
+{%- endmacro %}
+{% for s in spec.sections %}
+  {% if s.type == 'navbar' %}
+  <header class="site-nav {{ s.variant }}" id="{{ s.id }}">
+    <strong class="brand">{{ s.brand }}</strong><nav aria-label="Main navigation">{{ links(s.links) }}</nav>{{ button(s.action) }}
+  </header>
+  {% elif s.type == 'hero' %}
+  <section class="hero {{ s.variant }} {{ s.mobile_order }}" id="{{ s.id }}">
+    <div class="hero-copy">
+      {% if s.eyebrow %}<p class="eyebrow">{{ s.eyebrow }}</p>{% endif %}
+      <h1>{{ s.heading }}</h1><p>{{ s.body }}</p>{{ button(s.action) }}
+    </div>
+    {% if s.image %}<img class="hero-media" src="{{ assets[s.image] }}" alt="{{ s.image_alt }}">
+    {% else %}<div class="hero-media placeholder" role="img" aria-label="Image placeholder"></div>{% endif %}
+  </section>
+  {% elif s.type == 'features' %}
+  <section class="features {{ s.variant }}" id="{{ s.id }}">
+    <h2>{{ s.heading }}</h2><div class="feature-items">
+    {% for feature in s.items %}<article><h3>{{ feature.title }}</h3><p>{{ feature.body }}</p></article>{% endfor %}
+    </div>
+  </section>
+  {% elif s.type == 'cta' %}
+  <section class="cta {{ s.variant }}" id="{{ s.id }}">
+    <div><h2>{{ s.heading }}</h2><p>{{ s.body }}</p></div>{{ button(s.action) }}
+  </section>
+  {% elif s.type == 'footer' %}
+  <footer class="site-footer {{ s.variant }}" id="{{ s.id }}">
+    <div><strong class="brand">{{ s.brand }}</strong><p>{{ s.note }}</p></div><nav aria-label="Footer navigation">{{ links(s.links) }}</nav>
+  </footer>
+  {% endif %}
+{% endfor %}
+</body>
+</html>

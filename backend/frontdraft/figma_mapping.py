@@ -159,7 +159,7 @@ def map_frame(frame: Frame) -> PageSpec:
         spec = ai.import_page(frame.image, node_context(frame.node))
     except HTTPException as error:
         if error.status_code == 503:
-            raise HTTPException(503, "This Figma layout needs vision mapping. Set OPENAI_API_KEY or use screenshot import with a model configured.") from error
+            raise HTTPException(503, f"This Figma layout needs vision mapping. {error.detail}") from error
         if error.status_code == 422:
             raise HTTPException(422, f"{error.detail} Select a simpler frame or try importing a screenshot.") from error
         raise

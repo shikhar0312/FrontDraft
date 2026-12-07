@@ -33,11 +33,14 @@ Open [FrontDraft](http://127.0.0.1:5173), choose **Open the sample**, and select
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string. The example points to Compose on `127.0.0.1:54329`. FastAPI and Alembic use the same setting. For Supabase Postgres later, set it to your backend connection string with SSL enabled and run the same migrations. |
 | `FRONTDRAFT_STORAGE` | Local asset directory, defaulting to `.frontdraft`. Relative paths resolve from the repository root. Preserve this folder along with the database when backing up projects. |
-| `OPENAI_API_KEY` | Required for screenshot import, prompt edits, and Figma layouts that need interpretation. |
+| `FRONTDRAFT_AI_PROVIDER` | Defaults to `gemini`. Set to `openai` to use OpenAI. |
+| `GEMINI_API_KEY` | Required for AI features when using Gemini. |
+| `GEMINI_MODEL` | A Gemini model that supports image inputs and structured output. Defaults to `gemini-3.8-flash`. |
+| `OPENAI_API_KEY` | Required for AI features when using OpenAI. |
 | `OPENAI_MODEL` | A vision-capable model that supports Structured Outputs. Defaults to `gpt-4.1-mini`. |
 | `FIGMA_TOKEN` | A personal access token with `file_content:read` scope and access to the file being imported. |
 
-Keep the optional tokens in the server's `.env` or environment. Restart the API after changing them. The OpenAI integration uses [vision inputs](https://developers.openai.com/api/docs/guides/images-vision) and [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+To enable Gemini, create a [Google AI Studio API key](https://aistudio.google.com/app/apikey), set `GEMINI_API_KEY` in the server's `.env`, and restart the API. The [Gemini structured output API](https://ai.google.dev/gemini-api/docs/structured-output) returns JSON that FrontDraft validates before saving.
 
 ## Import design references
 
@@ -80,4 +83,4 @@ With the local stack running, run the Chromium workflow:
 FRONTDRAFT_BROWSER_URL=http://127.0.0.1:5173 .venv/bin/python -m pytest -q backend/tests/test_browser.py
 ```
 
-The suite checks spec validation, section-local edits, ZIP contents, mocked OpenAI and Figma responses, and the sample browser flow. To test live integrations, configure the optional credentials and import a screenshot, submit a hero prompt, and import a Figma frame you can access.
+The suite checks spec validation, section-local edits, ZIP contents, mocked Gemini, OpenAI, and Figma responses, and the sample browser flow. To test live integrations, configure the optional credentials and import a screenshot, submit a hero prompt, and import a Figma frame you can access.

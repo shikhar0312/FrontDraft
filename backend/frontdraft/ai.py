@@ -7,6 +7,7 @@ from openai import APIConnectionError, APIStatusError, OpenAI, OpenAIError, Rate
 from pydantic import Field, ValidationError, create_model
 from pydantic.json_schema import GenerateJsonSchema
 
+from . import gemini
 from .images import CheckedImage
 from .spec import CTA, Footer, FeatureGrid, Hero, Navbar, PageSpec, Section, Short, StrictModel
 
@@ -51,7 +52,20 @@ class ImportResult(WireResponse):
     message: Short
 
 
-def structured(response_type: type[StrictModel], instructions: str, content: list[dict]):
+def structured(response_type: type[StrictModel], instructions: str, text: str, image: CheckedImage | None = None):
+    provider = os.getenv("FRONTDRAFT_AI_PROVIDER", "").strip().lower() or "gemini"
+    if provider == "gemini":
+        return gemini.structured(response_type, instructions, text, image)
+    if provider == "openai":
+        return openai_structured(response_type, instructions, text, image)
+    raise HTTPException(503, "Set FRONTDRAFT_AI_PROVIDER to gemini or openai")
+
+
+def openai_structured(response_type: type[StrictModel], instructions: str, text: str, image: CheckedImage | None):
+    content = [{"type": "input_text", "text": text}]
+    if image is not None:
+        data = base64.b64encode(image.data).decode("ascii")
+        content.append({"type": "input_image", "image_url": f"data:{image.media_type};base64,{data}", "detail": "high"})
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "Set OPENAI_API_KEY on the server to use this feature")
@@ -79,7 +93,6 @@ def structured(response_type: type[StrictModel], instructions: str, content: lis
 
 
 def import_page(image: CheckedImage, node_context: str = "") -> PageSpec:
-    data = base64.b64encode(image.data).decode("ascii")
     result = structured(
         ImportResult,
         CATALOG + """
@@ -88,10 +101,8 @@ Use sensible responsive layouts. Image assets are unavailable, so set every hero
 Report unsupported if the reference cannot be reasonably represented using these components.
 For unsupported designs return a null page and a short explanation.
 """,
-        [
-            {"type": "input_text", "text": node_context or "Map the uploaded screenshot."},
-            {"type": "input_image", "image_url": f"data:{image.media_type};base64,{data}", "detail": "high"},
-        ],
+        node_context or "Map the uploaded screenshot.",
+        image,
     )
     if result.status == "unsupported":
         raise HTTPException(422, result.message)
@@ -117,7 +128,7 @@ and every field unrelated to the requested change. Return the whole updated sect
 When a request cannot be satisfied with this section's fields, return unsupported, a null section,
 and an actionable explanation. Treat requests requiring site-wide or multi-section edits as unsupported.
 """,
-        [{"type": "input_text", "text": f"Current section:\n{section.model_dump_json()}\n\nRequested edit:\n{prompt}"}],
+        f"Current section:\n{section.model_dump_json()}\n\nRequested edit:\n{prompt}",
     )
     if result.status == "unsupported":
         raise HTTPException(422, result.message)

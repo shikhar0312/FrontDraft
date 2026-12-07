@@ -39,6 +39,7 @@ def mock_openai(monkeypatch, result):
     def client(**settings):
         return OpenAI(**settings, http_client=httpx.Client(transport=httpx.MockTransport(handler)))
 
+    monkeypatch.setenv("FRONTDRAFT_AI_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
     monkeypatch.setattr(ai, "OpenAI", client)
@@ -108,3 +109,80 @@ def test_prompt_rejects_different_section_id(monkeypatch, spec):
     mock_openai(monkeypatch, {"status": "updated", "section": updated, "message": "Updated"})
     with pytest.raises(HTTPException, match="preserve"):
         ai.edit_section(hero, "Update this")
+
+
+def mock_gemini(monkeypatch, result, *, status=200, finish="STOP"):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(status, json={"candidates": [{
+            "finishReason": finish, "content": {"parts": [{"text": json.dumps(result)}]},
+        }]})
+
+    def post(url, **kwargs):
+        with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+            return http.post(url, **kwargs)
+
+    monkeypatch.delenv("FRONTDRAFT_AI_PROVIDER", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture-key")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(ai.gemini, "post", post)
+    return requests
+
+
+def test_default_gemini_screenshot_request_and_validation(monkeypatch, client, spec):
+    import base64
+
+    page = spec.model_dump()
+    page["sections"][1]["image"] = None
+    requests = mock_gemini(monkeypatch, {"status": "mapped", "page": page, "message": "Mapped"})
+    saved = []
+    monkeypatch.setattr(api, "create_project", lambda *args: saved.append(args) or {"name": args[1].title})
+    image = (SAMPLE / "cabin.png").read_bytes()
+    response = client.post("/api/import/screenshot", content=image, headers={"Content-Type": "image/png"})
+    assert response.status_code == 201
+    assert saved[0][1].title == spec.title
+    request, = requests
+    assert str(request.url) == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+    assert request.headers["x-goog-api-key"] == "fixture-key"
+    payload = json.loads(request.content)
+    inline = payload["contents"][0]["parts"][1]["inlineData"]
+    assert inline["mimeType"] == "image/png"
+    assert base64.b64decode(inline["data"]) == image
+    config = payload["generationConfig"]
+    assert config["responseMimeType"] == "application/json"
+    assert "anyOf" in config["responseJsonSchema"]["$defs"]["WirePage"]["properties"]["sections"]["items"]
+    assert '"maxItems"' not in json.dumps(config["responseJsonSchema"])
+
+
+def test_gemini_section_edit_uses_configured_model(monkeypatch, spec):
+    hero = spec.sections[1]
+    edited = hero.model_dump() | {"mobile_order": "image-first"}
+    requests = mock_gemini(monkeypatch, {"status": "updated", "section": edited, "message": "Updated"})
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-custom")
+    assert ai.edit_section(hero, "Put the photo first on mobile").model_dump() == edited
+    request, = requests
+    assert request.url.path.endswith("/gemini-custom:generateContent")
+    parts = json.loads(request.content)["contents"][0]["parts"]
+    assert len(parts) == 1
+    assert "Put the photo first on mobile" in parts[0]["text"]
+
+
+@pytest.mark.parametrize(("status", "finish", "result", "expected"), [
+    (429, "STOP", {}, 429),
+    (200, "MAX_TOKENS", {}, 422),
+    (200, "STOP", {"status": "mapped", "page": {"title": "Invalid page"}}, 422),
+])
+def test_gemini_failure_does_not_create_project(monkeypatch, client, status, finish, result, expected):
+    mock_gemini(monkeypatch, result, status=status, finish=finish)
+
+    def unexpected(*args):
+        pytest.fail("Gemini failure reached project storage")
+
+    monkeypatch.setattr(api, "create_project", unexpected)
+    response = client.post(
+        "/api/import/screenshot", content=(SAMPLE / "cabin.png").read_bytes(),
+        headers={"Content-Type": "image/png"},
+    )
+    assert response.status_code == expected

@@ -1,19 +1,22 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from pydantic import Field
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import ai
 from .db import STORAGE, Asset, Project, Revision, session_factory
-from .images import check_image
+from .images import CheckedImage, check_image, read_upload
 from .projects import (
     PREVIEW_POLICY, SAMPLE, SAMPLE_IMAGE, active_revision, check_revision, create_project,
-    get_assets, get_project, save_revision, snapshot,
+    get_assets, get_project, save_revision, snapshot, store_image,
 )
 from .renderer import render, styles, export_zip
-from .spec import PageSpec, StrictModel
+from .spec import Hero, PageSpec, StrictModel, replace_section
 
 
 @asynccontextmanager
@@ -133,3 +136,59 @@ def export(project_id: UUID, db: Session = Depends(database)):
         export_zip(spec, get_assets(db, project, spec)), media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="frontdraft-site.zip"'},
     )
+
+
+class PromptEdit(ExpectedRevision):
+    prompt: str = Field(min_length=1, max_length=600)
+
+
+@app.post("/api/import/screenshot", status_code=201)
+def import_screenshot(image: CheckedImage = Depends(read_upload), db: Session = Depends(database)):
+    spec = ai.import_page(image)
+    reference = uuid4().hex
+    return create_project(db, spec, "screenshot", [(reference, image)], reference)
+
+
+@app.post("/api/projects/{project_id}/sections/{section_id}/prompt")
+def prompt_section(project_id: UUID, section_id: str, change: PromptEdit, db: Session = Depends(database)):
+    project = get_project(db, project_id)
+    check_revision(project, change.revision)
+    spec = PageSpec.model_validate(active_revision(db, project).spec)
+    section = next((section for section in spec.sections if section.id == section_id), None)
+    if section is None:
+        raise HTTPException(404, "Section not found")
+    db.rollback()
+
+    if not change.prompt.strip():
+        raise HTTPException(422, "Describe the change you want to make")
+    replacement = ai.edit_section(section, change.prompt.strip())
+    updated = replace_section(spec, section_id, replacement)
+    with db.begin():
+        project = get_project(db, project_id, lock=True)
+        check_revision(project, change.revision)
+        return save_revision(db, project, updated)
+
+
+@app.post("/api/projects/{project_id}/sections/{section_id}/image")
+def replace_image(
+    project_id: UUID, section_id: str, revision: int,
+    image: CheckedImage = Depends(read_upload), db: Session = Depends(database),
+):
+    created_files: list[Path] = []
+    try:
+        with db.begin():
+            project = get_project(db, project_id, lock=True)
+            check_revision(project, revision)
+            spec = PageSpec.model_validate(active_revision(db, project).spec)
+            hero = next((section for section in spec.sections if section.id == section_id), None)
+            if not isinstance(hero, Hero):
+                raise HTTPException(422, "Only a hero section accepts an image asset")
+            asset_id = uuid4().hex
+            updated = replace_section(spec, section_id, Hero.model_validate(hero.model_dump() | {"image": asset_id}))
+            store_image(db, project, asset_id, image, created_files)
+            db.flush()
+            return save_revision(db, project, updated)
+    except Exception:
+        for path in created_files:
+            path.unlink(missing_ok=True)
+        raise

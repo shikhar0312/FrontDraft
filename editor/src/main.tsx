@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { SectionEditor, ThemeEditor } from './Inspector'
+import { Field, SectionEditor, ThemeEditor } from './Inspector'
 import { api, json, names, type PageSpec, type Project, type ProjectSummary } from './spec'
 import './styles.css'
 
@@ -16,6 +16,7 @@ function App() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [draftPreview, setDraftPreview] = useState('')
+  const [prompt, setPrompt] = useState('')
   const section = draft?.sections.find(item => item.id === selected)
   const dirty = JSON.stringify(project?.spec) !== JSON.stringify(draft ?? undefined)
 
@@ -50,6 +51,7 @@ function App() {
     setNotice('')
     try {
       apply(await api<Project>(path, options))
+      setPrompt('')
       setNotice(path.endsWith('/undo') ? 'Edit undone' : 'Project saved')
     } catch (failure) {
       setError((failure as Error).message)
@@ -82,6 +84,18 @@ function App() {
     return () => { window.clearTimeout(timer); controller.abort() }
   }, [project, projectPath, draft, dirty])
 
+  const imageTypes = 'image/png,image/jpeg,image/webp'
+  function upload(file: File | undefined, path: string, newProject = false) {
+    if (!file) return
+    if (!imageTypes.split(',').includes(file.type) || file.size > 8 * 1024 * 1024) {
+      setError('Choose a PNG, JPEG, or WebP image up to 8 MB.')
+      return
+    }
+    const options = { method: 'POST', headers: { 'Content-Type': file.type }, body: file }
+    if (newProject) switchProject(path, options)
+    else void work(path, options)
+  }
+
   const action = (content: ReactNode) => <button className="primary" disabled={busy} onClick={() => switchProject('/projects/sample', { method: 'POST' })}>{content}</button>
 
   return <>
@@ -95,6 +109,13 @@ function App() {
           </select>
         </label>
         {action('New sample')}
+        <label className="upload-control">
+          <span>Import screenshot</span>
+          <input aria-label="Import screenshot" type="file" accept={imageTypes} disabled={busy} onChange={event => {
+            upload(event.target.files?.[0], '/import/screenshot', true)
+            event.target.value = ''
+          }} />
+        </label>
         {project && (dirty ? <button className="export" disabled title="Save edits before exporting">Export ZIP</button> : <a className="export" href={'/api' + projectPath + '/export'} download>Export ZIP <span aria-hidden="true">↗</span></a>)}
       </div>
     </header>
@@ -115,7 +136,7 @@ function App() {
           <img src={project.reference_url} alt={`${project.name} design reference`} />
         </a> : <p>No design reference</p>}
         <h2 className="section-title">Sections</h2>
-        <div className="section-list">{draft.sections.map(item => <button key={item.id} aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
+        <div className="section-list">{draft.sections.map(item => <button key={item.id} aria-pressed={selected === item.id} onClick={() => { setSelected(item.id); setPrompt('') }}>
           <span aria-hidden="true" className="section-icon">{{navbar: '☰', hero: '◧', features: '▦', cta: '↗', footer: '▬'}[item.type]}</span>
           {names[item.type]}<span className="section-arrow" aria-hidden="true">›</span>
         </button>)}</div>
@@ -138,6 +159,24 @@ function App() {
         {section && <SectionEditor section={section} change={replacement => setDraft({
           ...draft, sections: draft.sections.map(item => item.id === replacement.id ? replacement : item),
         })} />}
+        {section?.type === 'hero' && <Field label="Upload hero image">
+          <input type="file" accept={imageTypes} disabled={busy || dirty} onChange={event => {
+            upload(event.target.files?.[0], `${projectPath}/sections/${section.id}/image?revision=${project.revision}`)
+            event.target.value = ''
+          }} />
+        </Field>}
+        {section && <form className="prompt-editor" onSubmit={event => {
+          event.preventDefault()
+          void work(`${projectPath}/sections/${section.id}/prompt`, json('POST', { revision: project.revision, prompt }))
+        }}>
+          <Field label="Edit this section with a prompt">
+            <textarea value={prompt} maxLength={600} rows={3} disabled={busy || dirty}
+              placeholder="Put the booking button above the photo on mobile"
+              onChange={event => setPrompt(event.target.value)} />
+          </Field>
+          <button disabled={busy || dirty || !prompt.trim()}>Apply prompt</button>
+          {dirty && <small>Save or discard your edits to use a prompt.</small>}
+        </form>}
         <ThemeEditor theme={draft.theme} change={theme => setDraft({ ...draft, theme })} />
         <div className="inspector-actions">
           <button disabled={busy || !project.can_undo || dirty}

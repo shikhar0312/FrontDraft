@@ -71,15 +71,7 @@ def create_project(db: Session, spec: PageSpec, source: str, images: list[tuple[
         db.add(project)
         db.flush()
         for asset_id, image in images:
-            relative = Path(str(project.id)) / f"{asset_id}{image.extension}"
-            path = STORAGE / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            created_files.append(path)
-            path.write_bytes(image.data)
-            db.add(Asset(
-                id=asset_id, project_id=project.id, path=relative.as_posix(),
-                media_type=image.media_type, width=image.width, height=image.height, byte_size=len(image.data),
-            ))
+            store_image(db, project, asset_id, image, created_files)
         db.flush()
         get_assets(db, project, spec)
         db.add(Revision(project_id=project.id, number=1, parent=None, spec=spec.model_dump(mode="json")))
@@ -92,3 +84,15 @@ def create_project(db: Session, spec: PageSpec, source: str, images: list[tuple[
         for path in created_files:
             path.unlink(missing_ok=True)
         raise
+
+
+def store_image(db: Session, project: Project, asset_id: str, image: CheckedImage, created_files: list[Path]):
+    relative = Path(str(project.id)) / f"{asset_id}{image.extension}"
+    path = STORAGE / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    created_files.append(path)
+    path.write_bytes(image.data)
+    db.add(Asset(
+        id=asset_id, project_id=project.id, path=relative.as_posix(),
+        media_type=image.media_type, width=image.width, height=image.height, byte_size=len(image.data),
+    ))

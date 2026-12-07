@@ -57,3 +57,9 @@ legend { font-weight: 650; padding: 0 5px; }
 @media (max-width: 1000px) { .workspace { grid-template-columns: 155px minmax(0, 1fr) 240px; } .frame-area { padding: 8px; } }
 @media (max-width: 760px) { .workspace { grid-template-columns: minmax(0, 1fr); } .inspector { max-height: none; } .reference-pane, .inspector { border: 0; } .reference-image { max-width: 160px; } .section-list { display: flex; flex-wrap: wrap; } }
 @media (max-width: 520px) { .topbar { align-items: flex-start; flex-direction: column; } }
+.upload-control { position: relative; display: inline-flex; cursor: pointer; border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 8px 11px; }
+.upload-control:focus-within { outline: 2px solid #648857; outline-offset: 2px; }
+.upload-control input { opacity: 0; cursor: pointer; position: absolute; inset: 0; padding: 0; max-width: 100%; }
+.upload-control:has(input:disabled) { opacity: .5; }
+.prompt-editor { margin: 14px 0; padding: 0 10px 10px; background: #f5f7f1; border: 1px solid var(--line); border-radius: 6px; }
+.prompt-editor small { display: block; margin-top: 7px; color: var(--muted); }
